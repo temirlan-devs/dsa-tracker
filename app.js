@@ -157,6 +157,9 @@ const LS = "dsa_tracker_state";
 // True when the page is served by server.py (http/https), false for file://.
 const SERVER = location.protocol === "http:" || location.protocol === "https:";
 
+// Result of the last save to data.json: null = not tried yet, true = worked, false = failed.
+let serverOK = null;
+
 // Read state from localStorage (returns null if empty or unreadable).
 function loadLS() {
   try {
@@ -191,12 +194,45 @@ async function serverLoad() {
 // Write the current state to the server's data.json (fire-and-forget).
 async function serverSave() {
   try {
-    await fetch("/data", {
+    const r = await fetch("/data", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state),
     });
-  } catch (e) { }
+    serverOK = r.ok;
+  } catch (e) {
+    serverOK = false;
+  }
+  showSaveStatus();
+}
+
+// Show the real save status: footer text, plus a red bar at the top when the last save failed.
+function showSaveStatus() {
+  const fs = document.getElementById("fileStatus");
+  if (fs) {
+    if (!SERVER) {
+      fs.innerHTML = "Data is in this browser only. To save into a file, run <b>server.py</b> (or the start script) and open the link it shows.";
+    } else if (serverOK === true) {
+      fs.innerHTML = "Saving automatically to <b>data.json</b> ✓ (on your computer)";
+    } else if (serverOK === false) {
+      fs.innerHTML = "Not saved to <b>data.json</b> ✗ (server not running)";
+    } else {
+      fs.innerHTML = "Connecting to <b>data.json</b>…";
+    }
+  }
+
+  let bar = document.getElementById("saveWarn");
+  if (SERVER && serverOK === false) {
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "saveWarn";
+      bar.style.cssText = "position:sticky;top:0;z-index:9999;background:#c62828;color:#fff;padding:10px 14px;font-weight:600;text-align:center";
+      bar.textContent = "⚠ Not saved to data.json. The server isn't running. Start server.py and open the link it shows before marking more.";
+      document.body.prepend(bar);
+    }
+  } else if (bar) {
+    bar.remove();
+  }
 }
 
 // Single entry point after any change: persist everywhere, then re-render.
@@ -453,12 +489,7 @@ function render() {
   }).join("");
 
   // Footer status: where data is being saved.
-  const fs = document.getElementById("fileStatus");
-  if (fs) {
-    fs.innerHTML = SERVER
-      ? "Saving automatically to <b>data.json</b> ✓ (on your computer)"
-      : "Data is in this browser only. To save into a file, run <b>server.py</b> (or the start script) and open the link it shows.";
-  }
+  showSaveStatus();
 }
 
 /* ------------------------------------------------------------------ *
